@@ -47,11 +47,35 @@ final class AppRepository {
     }
 
     boolean getSpeakReplies() {
-        return preferences.getBoolean("speak_replies", false);
+        return preferences.getBoolean("speak_replies", true);
     }
 
     void setSpeakReplies(boolean enabled) {
         preferences.edit().putBoolean("speak_replies", enabled).apply();
+    }
+
+    String getCharacterName(String profile) {
+        return preferences.getString(profileKey(profile, "character_name"), "Uvi");
+    }
+
+    void setCharacterName(String profile, String name) {
+        preferences.edit().putString(profileKey(profile, "character_name"), name.trim()).apply();
+    }
+
+    String getCharacterInstructions(String profile) {
+        return preferences.getString(profileKey(profile, "character_instructions"), "");
+    }
+
+    void setCharacterInstructions(String profile, String instructions) {
+        preferences.edit().putString(profileKey(profile, "character_instructions"), instructions.trim()).apply();
+    }
+
+    String getCharacterMemory(String profile) {
+        return preferences.getString(profileKey(profile, "character_memory"), "");
+    }
+
+    void setCharacterMemory(String profile, String memory) {
+        preferences.edit().putString(profileKey(profile, "character_memory"), memory.trim()).apply();
     }
 
     String getApiKey() throws GeneralSecurityException {
@@ -123,13 +147,96 @@ final class AppRepository {
         if (profiles.size() <= 1) throw new IllegalStateException("Keep at least one profile.");
         if (!profiles.remove(name)) throw new IllegalArgumentException("Unknown profile.");
         boolean wasActive = name.equals(preferences.getString("active_profile", "Default"));
-        preferences.edit().remove(historyKey(name)).apply();
+        String prefix = profilePrefix(name);
+        SharedPreferences.Editor editor = preferences.edit();
+        for (String key : preferences.getAll().keySet()) {
+            if (key.startsWith(prefix) || key.equals(historyKey(name))) editor.remove(key);
+        }
+        editor.apply();
         saveProfiles(profiles);
         if (wasActive) setActiveProfile(profiles.get(0));
     }
 
     List<ChatMessage> getMessages(String profile) {
-        String json = preferences.getString(historyKey(profile), "[]");
+        return getMessages(profile, getActiveSessionId(profile));
+    }
+
+    List<ConversationSession> getSessions(String profile) {
+        String key = sessionsKey(profile);
+        String json = preferences.getString(key, null);
+        ArrayList<ConversationSession> sessions = new ArrayList<>();
+        if (json != null) {
+            try {
+                JSONArray array = new JSONArray(json);
+                for (int i = 0; i < array.length(); i++) {
+                    JSONObject item = array.getJSONObject(i);
+                    sessions.add(new ConversationSession(item.getString("id"), item.getString("title")));
+                }
+            } catch (JSONException e) {
+                throw new IllegalStateException("Saved conversations are invalid.", e);
+            }
+        }
+        if (sessions.isEmpty()) {
+            String id = UUID.randomUUID().toString();
+            sessions.add(new ConversationSession(id, "New conversation"));
+            preferences.edit().putString(key, sessionsJson(sessions))
+                    .putString(activeSessionKey(profile), id).apply();
+            String legacyHistory = preferences.getString(historyKey(profile), null);
+            if (legacyHistory != null) {
+                preferences.edit().putString(historyKey(profile, id), legacyHistory)
+                        .remove(historyKey(profile)).apply();
+            }
+        }
+        return sessions;
+    }
+
+    String getActiveSessionId(String profile) {
+        List<ConversationSession> sessions = getSessions(profile);
+        String active = preferences.getString(activeSessionKey(profile), sessions.get(0).id);
+        for (ConversationSession session : sessions) {
+            if (session.id.equals(active)) return active;
+        }
+        setActiveSession(profile, sessions.get(0).id);
+        return sessions.get(0).id;
+    }
+
+    String createSession(String profile) {
+        List<ConversationSession> sessions = getSessions(profile);
+        String id = UUID.randomUUID().toString();
+        sessions.add(0, new ConversationSession(id, "New conversation"));
+        preferences.edit().putString(sessionsKey(profile), sessionsJson(sessions))
+                .putString(activeSessionKey(profile), id).apply();
+        return id;
+    }
+
+    void setActiveSession(String profile, String sessionId) {
+        for (ConversationSession session : getSessions(profile)) {
+            if (session.id.equals(sessionId)) {
+                preferences.edit().putString(activeSessionKey(profile), sessionId).apply();
+                return;
+            }
+        }
+        throw new IllegalArgumentException("Unknown conversation.");
+    }
+
+    void setSessionTitle(String profile, String sessionId, String title) {
+        List<ConversationSession> sessions = getSessions(profile);
+        ArrayList<ConversationSession> updated = new ArrayList<>();
+        boolean found = false;
+        for (ConversationSession session : sessions) {
+            if (session.id.equals(sessionId)) {
+                updated.add(new ConversationSession(sessionId, title));
+                found = true;
+            } else {
+                updated.add(session);
+            }
+        }
+        if (!found) throw new IllegalArgumentException("Unknown conversation.");
+        preferences.edit().putString(sessionsKey(profile), sessionsJson(updated)).apply();
+    }
+
+    List<ChatMessage> getMessages(String profile, String sessionId) {
+        String json = preferences.getString(historyKey(profile, sessionId), "[]");
         ArrayList<ChatMessage> messages = new ArrayList<>();
         try {
             JSONArray array = new JSONArray(json);
@@ -148,6 +255,10 @@ final class AppRepository {
     }
 
     void saveMessages(String profile, List<ChatMessage> messages) {
+        saveMessages(profile, getActiveSessionId(profile), messages);
+    }
+
+    void saveMessages(String profile, String sessionId, List<ChatMessage> messages) {
         JSONArray array = new JSONArray();
         for (ChatMessage message : messages) {
             JSONObject item = new JSONObject();
@@ -159,15 +270,51 @@ final class AppRepository {
             }
             array.put(item);
         }
-        preferences.edit().putString(historyKey(profile), array.toString()).apply();
+        preferences.edit().putString(historyKey(profile, sessionId), array.toString()).apply();
     }
 
     void clearMessages(String profile) {
-        preferences.edit().remove(historyKey(profile)).apply();
+        clearMessages(profile, getActiveSessionId(profile));
+    }
+
+    void clearMessages(String profile, String sessionId) {
+        preferences.edit().remove(historyKey(profile, sessionId)).apply();
     }
 
     private String historyKey(String profile) {
         return "history_" + UUID.nameUUIDFromBytes(profile.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String historyKey(String profile, String sessionId) {
+        return profilePrefix(profile) + "history_" + sessionId;
+    }
+
+    private String sessionsKey(String profile) {
+        return profilePrefix(profile) + "sessions";
+    }
+
+    private String activeSessionKey(String profile) {
+        return profilePrefix(profile) + "active_session";
+    }
+
+    private String profilePrefix(String profile) {
+        return "profile_" + UUID.nameUUIDFromBytes(profile.getBytes(StandardCharsets.UTF_8)) + "_";
+    }
+
+    private String sessionsJson(List<ConversationSession> sessions) {
+        JSONArray array = new JSONArray();
+        for (ConversationSession session : sessions) {
+            try {
+                array.put(new JSONObject().put("id", session.id).put("title", session.title));
+            } catch (JSONException e) {
+                throw new IllegalStateException("Could not save conversation list.", e);
+            }
+        }
+        return array.toString();
+    }
+
+    private String profileKey(String profile, String setting) {
+        return profilePrefix(profile) + setting;
     }
 
     private void saveProfiles(List<String> profiles) {

@@ -16,19 +16,29 @@ After opening the app, tap **Settings**, enter your provider's HTTPS URL, model,
 and API key, then save. The key is encrypted on the device and sent to the
 configured provider for chat requests.
 
-The app currently supports profile-specific text conversations, OpenAI-compatible
-chat-completions providers, API-key storage encrypted with Android Keystore,
-Android speech recognition for dictation, and optional system text-to-speech.
-Configure the HTTPS provider URL, model, and key in the app's Settings. The key
-is sent directly from the device to the configured provider.
+The Android home screen reuses Uvi's Three.js/VRM avatar engine in a local,
+network-isolated WebView, with the original default model bundled for offline
+startup (the source model is about 30 MB). It also has an on-screen subtitle,
+text chat, speech dictation, and spoken AI replies. Profiles have separate
+conversation sessions and configurable character names, personality
+instructions, and memory. Replies stream into the subtitle as they arrive.
+Configure an OpenAI-compatible HTTPS chat-completions provider in Settings.
+The API key is encrypted with Android Keystore and sent directly to that provider.
 
-This is not desktop feature parity. VRM avatars, local AI models, MCP and
-built-in tools, desktop connectors, and profile personality/memory documents
-are not implemented on Android. Speech recognition and speech output depend on
+The Android UI and platform services remain native; the avatar renderer is
+shared web code from the desktop project. The full voice pipeline (wake word,
+continuous VAD, interruption and the original STT/TTS providers), local AI
+models, MCP and built-in tools, desktop connectors and the full memory/runtime
+are not yet integrated. Android speech recognition and synthesis still use
 services installed on the device.
+
+The included Uvi character design and 3D model are credited to Kin and remain
+under [CC BY-NC 4.0](../resources/avatars/LICENSE.txt).
 
 ## Build
 
+Install the repository's Node dependencies once with `npm ci --ignore-scripts`.
+The Android Gradle build then bundles the shared avatar renderer automatically.
 Run the **Android APK Builder** workflow with `project_dir=android` and
 `gradle_task=assembleDebug`, or build locally from the repository root:
 

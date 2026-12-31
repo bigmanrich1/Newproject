@@ -14,8 +14,33 @@ android {
         versionName "0.1.0"
     }
 
+    sourceSets {
+        main.assets.srcDirs += [
+                "src/main/assets",
+                "../../resources/avatars",
+                "$buildDir/generated/avatar-web"
+        ]
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+def repositoryRoot = rootProject.projectDir.parentFile
+def avatarWebAssets = layout.buildDirectory.dir("generated/avatar-web")
+
+tasks.register("bundleAvatarWeb", Exec) {
+    workingDir repositoryRoot
+    commandLine "npm", "run", "android:avatar:build"
+    inputs.file(file("${repositoryRoot}/package.json"))
+    inputs.file(file("${repositoryRoot}/package-lock.json"))
+    inputs.dir(file("${repositoryRoot}/src/renderer/src/lib"))
+    inputs.dir(file("${repositoryRoot}/android/avatar-web"))
+    outputs.dir(avatarWebAssets)
+}
+
+tasks.named("preBuild").configure {
+    dependsOn("bundleAvatarWeb")
 }

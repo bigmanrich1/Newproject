@@ -44,6 +44,17 @@ jobs:
           distribution: temurin
           java-version: ${{ inputs.java_version }}
 
+      - name: Set up Node for the shared avatar renderer
+        if: inputs.project_dir == 'android'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install renderer build dependencies
+        if: inputs.project_dir == 'android'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Verify project and preinstalled Android SDK
         id: project
         env:

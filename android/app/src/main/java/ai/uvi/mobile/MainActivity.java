@@ -9,6 +9,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -17,10 +18,10 @@ import android.speech.tts.TextToSpeech;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -49,13 +50,15 @@ public final class MainActivity extends Activity {
     private SpeechRecognizer speechRecognizer;
     private AppUpdater appUpdater;
     private LinearLayout conversation;
-    private ScrollView scrollView;
     private EditText composer;
     private Button sendButton;
     private Button microphoneButton;
-    private Button clearButton;
     private TextView profileLabel;
+    private TextView subtitleView;
+    private TextView avatarStatusView;
+    private AvatarSceneView avatarSceneView;
     private String activeProfile;
+    private String activeSessionId;
     private List<ChatMessage> messages;
     private boolean sending;
     private boolean speechReady;
@@ -68,7 +71,8 @@ public final class MainActivity extends Activity {
         appUpdater = new AppUpdater(this);
         appUpdater.registerReceiver();
         activeProfile = repository.getActiveProfile();
-        messages = repository.getMessages(activeProfile);
+        activeSessionId = repository.getActiveSessionId(activeProfile);
+        messages = repository.getMessages(activeProfile, activeSessionId);
         textToSpeech = new TextToSpeech(this, status -> {
             speechReady = status == TextToSpeech.SUCCESS;
             if (speechReady) textToSpeech.setLanguage(Locale.getDefault());
@@ -80,69 +84,105 @@ public final class MainActivity extends Activity {
     private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(12), dp(18), dp(12));
-        root.setBackgroundColor(COLOR_BACKGROUND);
+        root.setPadding(dp(14), dp(8), dp(14), dp(10));
+        root.setBackgroundColor(0xFF070609);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             view.setPadding(
-                    dp(18) + insets.getSystemWindowInsetLeft(),
-                    dp(12) + insets.getSystemWindowInsetTop(),
-                    dp(18) + insets.getSystemWindowInsetRight(),
-                    dp(12) + insets.getSystemWindowInsetBottom());
+                    dp(14) + insets.getSystemWindowInsetLeft(),
+                    dp(8) + insets.getSystemWindowInsetTop(),
+                    dp(14) + insets.getSystemWindowInsetRight(),
+                    dp(10) + insets.getSystemWindowInsetBottom());
             return insets;
         });
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(this);
-        title.setText("Uvi");
-        title.setTextColor(COLOR_INK);
-        title.setTextSize(25);
+        title.setText("uvi");
+        title.setTextColor(0xFFFFFFFF);
+        title.setTextSize(27);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         profileLabel = new TextView(this);
-        profileLabel.setText(activeProfile);
-        profileLabel.setTextColor(COLOR_MUTED);
+        profileLabel.setText(repository.getCharacterName(activeProfile) + "  ▾");
+        profileLabel.setTextColor(0xFFE8E0F4);
         profileLabel.setTextSize(14);
         profileLabel.setPadding(dp(10), dp(9), dp(10), dp(9));
         profileLabel.setOnClickListener(view -> {
             if (!sending) showProfiles();
         });
         header.addView(profileLabel);
+        Button historyButton = iconButton("Chat", android.R.drawable.ic_menu_recent_history);
+        historyButton.setOnClickListener(view -> showChatHistory());
+        header.addView(historyButton);
+        Button newSessionButton = iconButton("New", android.R.drawable.ic_menu_add);
+        newSessionButton.setOnClickListener(view -> startNewSession());
+        header.addView(newSessionButton);
         Button settingsButton = iconButton("Settings", android.R.drawable.ic_menu_preferences);
         settingsButton.setOnClickListener(view -> showSettings());
         header.addView(settingsButton);
-        clearButton = iconButton("Clear chat", android.R.drawable.ic_menu_delete);
-        clearButton.setOnClickListener(view -> confirmClearChat());
-        header.addView(clearButton);
         root.addView(header);
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Your AI companion");
-        subtitle.setTextColor(COLOR_MUTED);
-        subtitle.setTextSize(13);
-        subtitle.setPadding(0, 0, 0, dp(10));
-        root.addView(subtitle);
+        FrameLayout stage = new FrameLayout(this);
+        stage.setBackgroundColor(0xFF070609);
+        avatarSceneView = new AvatarSceneView(this, (state, detail) -> {
+            if (avatarStatusView == null) return;
+            if ("ready".equals(state)) {
+                avatarStatusView.setVisibility(View.GONE);
+            } else if ("error".equals(state)) {
+                avatarStatusView.setText(detail.isEmpty()
+                        ? "The 3D avatar could not be loaded."
+                        : "The 3D avatar could not be loaded.\n" + detail);
+                avatarStatusView.setVisibility(View.VISIBLE);
+            } else {
+                avatarStatusView.setText("Loading Uvi's 3D avatar…");
+                avatarStatusView.setVisibility(View.VISIBLE);
+            }
+        });
+        FrameLayout.LayoutParams avatarParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        stage.addView(avatarSceneView, avatarParams);
+        avatarStatusView = new TextView(this);
+        avatarStatusView.setTextColor(0xFFFFFFFF);
+        avatarStatusView.setTextSize(14);
+        avatarStatusView.setGravity(Gravity.CENTER);
+        avatarStatusView.setText("Loading Uvi's 3D avatar…");
+        avatarStatusView.setPadding(dp(20), dp(10), dp(20), dp(10));
+        FrameLayout.LayoutParams avatarStatusParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        stage.addView(avatarStatusView, avatarStatusParams);
+        subtitleView = new TextView(this);
+        subtitleView.setTextColor(0xFFFFFFFF);
+        subtitleView.setTextSize(17);
+        subtitleView.setGravity(Gravity.CENTER);
+        subtitleView.setMaxLines(4);
+        subtitleView.setPadding(dp(20), dp(12), dp(20), dp(12));
+        subtitleView.setBackground(roundRect(0xB9161420, 18, 0x553F354C));
+        FrameLayout.LayoutParams subtitleParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        subtitleParams.setMargins(dp(8), 0, dp(8), dp(18));
+        stage.addView(subtitleView, subtitleParams);
+        root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+        avatarSceneView.loadAvatar();
 
-        scrollView = new ScrollView(this);
-        scrollView.setFillViewport(true);
         conversation = new LinearLayout(this);
         conversation.setOrientation(LinearLayout.VERTICAL);
         conversation.setPadding(dp(2), dp(6), dp(2), dp(14));
-        scrollView.addView(conversation);
-        root.addView(scrollView, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout inputRow = new LinearLayout(this);
         inputRow.setGravity(Gravity.CENTER_VERTICAL);
         inputRow.setPadding(0, dp(8), 0, 0);
         composer = new EditText(this);
-        composer.setHint("Message Uvi");
+        composer.setHint("Message " + repository.getCharacterName(activeProfile));
         composer.setTextSize(16);
         composer.setMinHeight(dp(48));
         composer.setMaxLines(4);
         composer.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         composer.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        composer.setBackground(roundRect(0xFFFFFFFF, 16, 0xFFE6E1F1));
+        composer.setTextColor(0xFFFFFFFF);
+        composer.setHintTextColor(0xFFAEA8B8);
+        composer.setBackground(roundRect(0xFF1A1720, 16, 0xFF393342));
         composer.setPadding(dp(14), dp(8), dp(14), dp(8));
         composer.setOnEditorActionListener((view, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEND) {
@@ -152,7 +192,7 @@ public final class MainActivity extends Activity {
             return false;
         });
         inputRow.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
-        microphoneButton = iconButton("Speak", android.R.drawable.ic_btn_speak_now);
+        microphoneButton = iconButton("Talk", android.R.drawable.ic_btn_speak_now);
         microphoneButton.setOnClickListener(view -> beginVoiceInput());
         inputRow.addView(microphoneButton);
         sendButton = textButton("Send", true);
@@ -161,18 +201,12 @@ public final class MainActivity extends Activity {
         root.addView(inputRow);
 
         setContentView(root);
+        subtitleView.setText("Hi, I'm " + repository.getCharacterName(activeProfile) + ". What would you like to talk about?");
     }
 
     private void renderMessages() {
         conversation.removeAllViews();
         if (messages.isEmpty()) {
-            TextView welcome = new TextView(this);
-            welcome.setText("Hi! Set up an AI provider in Settings, then send a message to get started.");
-            welcome.setTextColor(COLOR_MUTED);
-            welcome.setTextSize(16);
-            welcome.setGravity(Gravity.CENTER);
-            welcome.setPadding(dp(24), dp(30), dp(24), dp(30));
-            conversation.addView(welcome, new LinearLayout.LayoutParams(-1, -1));
             return;
         }
         for (ChatMessage message : messages) {
@@ -190,7 +224,42 @@ public final class MainActivity extends Activity {
             params.setMargins(dp(user ? 52 : 0), dp(5), dp(user ? 0 : 52), dp(5));
             conversation.addView(bubble, params);
         }
-        scrollView.post(() -> scrollView.fullScroll(View.FOCUS_DOWN));
+        conversation.post(() -> {
+            View parent = (View) conversation.getParent();
+            if (parent instanceof ScrollView) ((ScrollView) parent).fullScroll(View.FOCUS_DOWN);
+        });
+    }
+
+    private void showChatHistory() {
+        List<ConversationSession> sessions = repository.getSessions(activeProfile);
+        String[] titles = new String[sessions.size()];
+        for (int i = 0; i < sessions.size(); i++) titles[i] = sessions.get(i).title;
+        new AlertDialog.Builder(this)
+                .setTitle("Recent conversations")
+                .setItems(titles, (dialog, which) -> {
+                    activeSessionId = sessions.get(which).id;
+                    repository.setActiveSession(activeProfile, activeSessionId);
+                    messages = repository.getMessages(activeProfile, activeSessionId);
+                    renderMessages();
+                    showConversationTranscript();
+                })
+                .setNeutralButton("New conversation", (dialog, which) -> startNewSession())
+                .setPositiveButton("Done", null)
+                .show();
+    }
+
+    private void showConversationTranscript() {
+        ScrollView history = new ScrollView(this);
+        history.setFillViewport(true);
+        if (conversation.getParent() instanceof ViewGroup) {
+            ((ViewGroup) conversation.getParent()).removeView(conversation);
+        }
+        history.addView(conversation);
+        new AlertDialog.Builder(this)
+                .setTitle("Conversation")
+                .setView(history)
+                .setPositiveButton("Done", null)
+                .show();
     }
 
     private void sendMessage() {
@@ -198,23 +267,44 @@ public final class MainActivity extends Activity {
         if (text.isEmpty() || sending) return;
         composer.setText("");
         messages.add(new ChatMessage("user", text));
-        repository.saveMessages(activeProfile, messages);
+        if (messages.size() == 1) {
+            String title = text.length() > 42 ? text.substring(0, 42).trim() + "…" : text;
+            repository.setSessionTitle(activeProfile, activeSessionId, title);
+        }
+        repository.saveMessages(activeProfile, activeSessionId, messages);
         renderMessages();
+        subtitleView.setText("You: " + text);
         setSending(true);
         List<ChatMessage> requestMessages = new ArrayList<>(messages);
         String profileForRequest = activeProfile;
+        String sessionForRequest = activeSessionId;
         executor.execute(() -> {
             try {
+                StringBuilder streamedResponse = new StringBuilder();
                 String response = aiClient.reply(
-                        repository.getEndpoint(), repository.getApiKey(), repository.getModel(), requestMessages);
+                        repository.getEndpoint(),
+                        repository.getApiKey(),
+                        repository.getModel(),
+                        repository.getCharacterName(profileForRequest),
+                        repository.getCharacterInstructions(profileForRequest),
+                        repository.getCharacterMemory(profileForRequest),
+                        requestMessages,
+                        fragment -> mainHandler.post(() -> {
+                            if (profileForRequest.equals(activeProfile) && sessionForRequest.equals(activeSessionId)) {
+                                streamedResponse.append(fragment);
+                                subtitleView.setText(streamedResponse.toString());
+                            }
+                        }));
                 mainHandler.post(() -> {
                     if (repository.getProfiles().contains(profileForRequest)) {
-                        List<ChatMessage> resultMessages = repository.getMessages(profileForRequest);
+                        List<ChatMessage> resultMessages =
+                                repository.getMessages(profileForRequest, sessionForRequest);
                         resultMessages.add(new ChatMessage("assistant", response));
-                        repository.saveMessages(profileForRequest, resultMessages);
-                        if (profileForRequest.equals(activeProfile)) {
+                        repository.saveMessages(profileForRequest, sessionForRequest, resultMessages);
+                        if (profileForRequest.equals(activeProfile) && sessionForRequest.equals(activeSessionId)) {
                             messages = resultMessages;
                             renderMessages();
+                            subtitleView.setText(response);
                         }
                     }
                     setSending(false);
@@ -234,9 +324,10 @@ public final class MainActivity extends Activity {
     private void setSending(boolean value) {
         sending = value;
         sendButton.setEnabled(!value);
-        clearButton.setEnabled(!value);
         profileLabel.setEnabled(!value);
         sendButton.setText(value ? "…" : "Send");
+        if (value) subtitleView.setText(repository.getCharacterName(activeProfile) + " is thinking…");
+        microphoneButton.setEnabled(!value);
     }
 
     private void showProfiles() {
@@ -247,16 +338,22 @@ public final class MainActivity extends Activity {
                 .setSingleChoiceItems(names, profiles.indexOf(activeProfile), (dialog, which) -> {
                     activeProfile = names[which];
                     repository.setActiveProfile(activeProfile);
-                    messages = repository.getMessages(activeProfile);
-                    profileLabel.setText(activeProfile);
+                    activeSessionId = repository.getActiveSessionId(activeProfile);
+                    messages = repository.getMessages(activeProfile, activeSessionId);
+                    profileLabel.setText(repository.getCharacterName(activeProfile) + "  ▾");
+                    composer.setHint("Message " + repository.getCharacterName(activeProfile));
+                    subtitleView.setText("Hi, I'm " + repository.getCharacterName(activeProfile) + ". What would you like to talk about?");
                     dialog.dismiss();
                     renderMessages();
                 })
                 .setNeutralButton("Add", (dialog, which) -> {
                     activeProfile = repository.addProfile();
                     repository.setActiveProfile(activeProfile);
-                    messages = repository.getMessages(activeProfile);
-                    profileLabel.setText(activeProfile);
+                    activeSessionId = repository.getActiveSessionId(activeProfile);
+                    messages = repository.getMessages(activeProfile, activeSessionId);
+                    profileLabel.setText(repository.getCharacterName(activeProfile) + "  ▾");
+                    composer.setHint("Message " + repository.getCharacterName(activeProfile));
+                    subtitleView.setText("Hi, I'm " + repository.getCharacterName(activeProfile) + ". What would you like to talk about?");
                     renderMessages();
                     showProfiles();
                 })
@@ -282,8 +379,11 @@ public final class MainActivity extends Activity {
                             .setPositiveButton("Delete", (confirm, result) -> {
                                 repository.deleteProfile(deleted);
                                 activeProfile = repository.getActiveProfile();
-                                messages = repository.getMessages(activeProfile);
-                                profileLabel.setText(activeProfile);
+                                activeSessionId = repository.getActiveSessionId(activeProfile);
+                                messages = repository.getMessages(activeProfile, activeSessionId);
+                                profileLabel.setText(repository.getCharacterName(activeProfile) + "  ▾");
+                                composer.setHint("Message " + repository.getCharacterName(activeProfile));
+                                subtitleView.setText("Hi, I'm " + repository.getCharacterName(activeProfile) + ". What would you like to talk about?");
                                 renderMessages();
                             })
                             .show();
@@ -296,12 +396,21 @@ public final class MainActivity extends Activity {
         LinearLayout fields = new LinearLayout(this);
         fields.setPadding(dp(22), dp(4), dp(22), 0);
         fields.setOrientation(LinearLayout.VERTICAL);
+        EditText characterName = settingField(
+                "Character name", repository.getCharacterName(activeProfile), InputType.TYPE_CLASS_TEXT);
+        EditText characterInstructions = settingTextArea(
+                "Personality and instructions", repository.getCharacterInstructions(activeProfile));
+        EditText characterMemory = settingTextArea(
+                "Long-term memory", repository.getCharacterMemory(activeProfile));
         EditText endpoint = settingField("OpenAI-compatible API URL", repository.getEndpoint(),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         EditText model = settingField("Model", repository.getModel(), InputType.TYPE_CLASS_TEXT);
         EditText key = settingField("API key (stored encrypted on this device)", "",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         key.setHint("Leave blank to keep the saved key");
+        fields.addView(characterName);
+        fields.addView(characterInstructions);
+        fields.addView(characterMemory);
         fields.addView(endpoint);
         fields.addView(model);
         fields.addView(key);
@@ -313,9 +422,12 @@ public final class MainActivity extends Activity {
         speakReplies.setTextColor(COLOR_INK);
         speakReplies.setChecked(repository.getSpeakReplies());
         fields.addView(speakReplies);
+        ScrollView settingsScroll = new ScrollView(this);
+        settingsScroll.setFillViewport(true);
+        settingsScroll.addView(fields);
         new AlertDialog.Builder(this)
                 .setTitle("Provider settings")
-                .setView(fields)
+                .setView(settingsScroll)
                 .setNegativeButton("Cancel", null)
                 .setNeutralButton("Clear API key", (dialog, which) -> {
                     try {
@@ -343,6 +455,15 @@ public final class MainActivity extends Activity {
                     repository.setEndpoint(url);
                     repository.setModel(model.getText().toString());
                     repository.setSpeakReplies(speakReplies.isChecked());
+                    String updatedCharacterName = characterName.getText().toString().trim();
+                    if (updatedCharacterName.isEmpty()) updatedCharacterName = "Uvi";
+                    repository.setCharacterName(activeProfile, updatedCharacterName);
+                    repository.setCharacterInstructions(
+                            activeProfile, characterInstructions.getText().toString());
+                    repository.setCharacterMemory(activeProfile, characterMemory.getText().toString());
+                    profileLabel.setText(updatedCharacterName + "  ▾");
+                    composer.setHint("Message " + updatedCharacterName);
+                    subtitleView.setText("Hi, I'm " + updatedCharacterName + ". What would you like to talk about?");
                     Toast.makeText(this, "Settings saved.", Toast.LENGTH_SHORT).show();
                 })
                 .show();
@@ -358,16 +479,38 @@ public final class MainActivity extends Activity {
         return field;
     }
 
+    private EditText settingTextArea(String label, String value) {
+        EditText field = new EditText(this);
+        field.setHint(label);
+        field.setText(value);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        field.setMinLines(2);
+        field.setMaxLines(4);
+        field.setTextSize(15);
+        return field;
+    }
+
     private void confirmClearChat() {
         new AlertDialog.Builder(this)
                 .setMessage("Clear this profile’s conversation?")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Clear", (dialog, which) -> {
                     messages.clear();
-                    repository.clearMessages(activeProfile);
+                    repository.clearMessages(activeProfile, activeSessionId);
+                    repository.setSessionTitle(activeProfile, activeSessionId, "New conversation");
                     renderMessages();
                 })
                 .show();
+    }
+
+    private void startNewSession() {
+        if (sending) return;
+        activeSessionId = repository.createSession(activeProfile);
+        messages = repository.getMessages(activeProfile, activeSessionId);
+        subtitleView.setText("Hi, I'm " + repository.getCharacterName(activeProfile)
+                + ". What would you like to talk about?");
+        renderMessages();
     }
 
     private void beginVoiceInput() {
@@ -472,10 +615,33 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        super.onDestroy();
         if (appUpdater != null) appUpdater.unregisterReceiver();
         if (speechRecognizer != null) speechRecognizer.destroy();
         if (textToSpeech != null) textToSpeech.shutdown();
+        if (avatarSceneView != null) {
+            avatarSceneView.stopLoading();
+            avatarSceneView.removeJavascriptInterface("uviAndroid");
+            avatarSceneView.destroy();
+        }
         executor.shutdownNow();
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onPause() {
+        if (avatarSceneView != null) {
+            avatarSceneView.onPause();
+            avatarSceneView.pauseTimers();
+        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (avatarSceneView != null) {
+            avatarSceneView.onResume();
+            avatarSceneView.resumeTimers();
+        }
     }
 }
