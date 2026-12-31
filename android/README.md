@@ -3,6 +3,8 @@
 This directory contains an early, standalone native Android port alongside the
 desktop source in [`github.com/uviapp/uvi`](https://github.com/uviapp/uvi).
 
+<a href="https://github.com/bigmanrich1/Newproject/releases/latest/download/app-debug.apk"><img src="https://img.shields.io/badge/Android-Install%20Uvi%20Mobile-7157D9?style=for-the-badge&logo=android&logoColor=white" alt="Install Uvi Mobile for Android"></a>
+
 ## Install
 
 On your Android device, [download the latest APK](https://github.com/bigmanrich1/Newproject/releases/latest/download/app-debug.apk)
