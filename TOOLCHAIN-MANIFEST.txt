@@ -3,7 +3,7 @@ Android APK Builder toolchain
 
 Workflow runner: GitHub-hosted ubuntu-24.04
 Java: Temurin 17 by default; workflow also offers 21
-Gradle: project wrapper when present; otherwise Gradle 8.13.0
+Gradle: project wrapper when present; otherwise Gradle 8.13
 Android Gradle Plugin: 8.13.2
 Android compile SDK: 35
 Android SDK: use only SDK components already installed in the runner image
