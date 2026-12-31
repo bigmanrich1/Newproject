@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { AppShell } from '@mantine/core';
-import { useDisclosure } from '@mantine/hooks';
 import { Outlet } from 'react-router-dom';
 import NavbarContent from '@renderer/components/layout/NavbarContent';
 import HeaderContent from '@renderer/components/layout/HeaderContent';
@@ -9,8 +8,6 @@ import { OnboardingModal } from '@renderer/components/onboarding/OnboardingModal
 import { initChatWindowHost } from '@renderer/lib/chat-window-link';
 
 function AppLayout(): React.JSX.Element {
-  const [navigationOpened, navigation] = useDisclosure(false);
-
   // Home-сторона зеркала отдельного окна чата: насос кадров
   // состояния + исполнение команд окна. Идемпотентно (guard в самом модуле),
   // подписки живут весь срок окна — AppLayout примонтирован постоянно.
@@ -23,22 +20,12 @@ function AppLayout(): React.JSX.Element {
     // же кастомный тайтлбар (нативный скрыт в window.ts, светофор/WCO-оверлей
     // спозиционированы под эту высоту). При изменении высоты синхронизировать
     // trafficLightPosition и высоту в вызове createThemedWindow в window.ts.
-    <AppShell
-      navbar={{
-        width: 220,
-        breakpoint: 'sm',
-        collapsed: { mobile: !navigationOpened },
-      }}
-      header={{ height: 50 }}
-    >
+    <AppShell navbar={{ width: 220, breakpoint: 'sm' }} header={{ height: 50 }}>
       <AppShell.Header>
-        <HeaderContent
-          navigationOpened={navigationOpened}
-          onNavigationToggle={navigation.toggle}
-        />
+        <HeaderContent />
       </AppShell.Header>
       <AppShell.Navbar>
-        <NavbarContent onNavigate={navigation.close} />
+        <NavbarContent />
       </AppShell.Navbar>
       <AppShell.Main>
         <Outlet />

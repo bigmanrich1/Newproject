@@ -34,17 +34,3 @@
   height: 30px;
   flex-shrink: 0;
 }
-
-.settingsButton,
-.companionButton {
-  @media (max-width: 47.99em) {
-    padding-inline: 8px;
-  }
-}
-
-.settingsLabel,
-.companionLabel {
-  @media (max-width: 47.99em) {
-    display: none;
-  }
-}
