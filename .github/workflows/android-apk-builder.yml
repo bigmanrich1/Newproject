@@ -143,6 +143,20 @@ jobs:
             exit 1
           fi
 
+      - name: Verify APK signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          apksigner="$(find "$sdk_dir/build-tools" -maxdepth 2 -type f -name apksigner -print | sort -V | tail -n 1)"
+          if [[ -z "$apksigner" ]]; then
+            echo "Android SDK build-tools do not include apksigner." >&2
+            exit 1
+          fi
+          while IFS= read -r -d '' apk; do
+            "$apksigner" verify --verbose --print-certs "$apk"
+          done < <(find "$RUNNER_TEMP/android-apk-artifact" -type f -name '*.apk' -print0)
+
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
