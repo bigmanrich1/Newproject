@@ -223,7 +223,19 @@ settings, check that values survive a restart and a profile switch.
 
 The repository includes a reusable
 [Android APK Builder workflow](.github/workflows/android-apk-builder.yml)
-for Android Gradle projects. It uses the GitHub-hosted runner's preinstalled
+and an initial native Android app in [`android/`](android/). The app currently
+supports independent profiles with saved text conversations, OpenAI-compatible
+chat-completions providers, encrypted API-key storage using Android Keystore,
+Android speech recognition for dictation, and optional system text-to-speech.
+Set the HTTPS provider URL, model, and API key in the app's Settings. The key
+is sent directly from the device to the configured provider.
+
+The app is an early standalone port, not desktop feature parity: VRM avatars,
+local AI models, MCP and built-in tools, desktop connectors, and profile
+personality/memory documents are not implemented on Android yet. The speech
+recognizer and text-to-speech voices depend on services installed on the device.
+
+The APK workflow uses the GitHub-hosted runner's preinstalled
 Android SDK and redirects Google's Maven repository to the configured Aliyun
 mirror; it does not run `sdkmanager` or download SDK packages. Starting another
 run does not cancel one already in progress. The resulting APK is uploaded as
@@ -232,9 +244,14 @@ policy can be used locally with
 `bash scripts/build-apk.sh <project-dir> [gradle-task]`. A local JDK, Android
 SDK, and Gradle or project wrapper must already be installed.
 
-This checkout does not yet contain an Android Gradle project or Android
-runtime bridge. The workflow provides APK packaging infrastructure; it does
-not, by itself, port Uvi's Electron services to Android.
+Build the initial debug APK from the repository root with:
+
+```sh
+bash scripts/build-apk.sh android
+```
+
+The Android app is a separate native implementation; it does not package or
+reuse the Electron runtime.
 
 Run the type check separately before packaging. Some platform scripts invoke the
 bundler directly.

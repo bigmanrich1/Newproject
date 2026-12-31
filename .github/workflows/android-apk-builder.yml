@@ -92,7 +92,7 @@ jobs:
         if: steps.project.outputs.has_wrapper != 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.6.0"
+          gradle-version: "8.13.0"
 
       - name: Set up Gradle wrapper caching
         if: steps.project.outputs.has_wrapper == 'true'

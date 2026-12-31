@@ -2,14 +2,14 @@ Android APK Builder toolchain
 =============================
 
 Workflow runner: GitHub-hosted ubuntu-24.04
-Android SDK: use only SDK components already installed in the runner image
 Java: Temurin 17 by default; workflow also offers 21
-Gradle: project wrapper when present; otherwise Gradle 9.6.0
+Gradle: project wrapper when present; otherwise Gradle 8.13.0
+Android Gradle Plugin: 8.13.2
+Android compile SDK: 35
+Android SDK: use only SDK components already installed in the runner image
 Android Maven mirror: https://maven.aliyun.com/repository/google
 Additional Maven repository: Maven Central
 Google-hosted SDK or Maven downloads: prohibited
-Starting another Android workflow run does not cancel one already in progress.
-
 The workflow does not run sdkmanager or install SDK/NDK/CMake packages. It
 fails clearly if the runner image does not include the required Android SDK
 platform and build-tools. The Google Maven repository declared by a Gradle
@@ -20,5 +20,5 @@ Runner image SDK inventory is maintained by GitHub:
 https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md
 
 These are configured toolchain requirements, not a claim that an APK has
-already been built in this environment. The repository currently has no
-Android Gradle project.
+already been built. The current environment has no local Gradle installation
+or Android SDK.
