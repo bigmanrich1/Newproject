@@ -164,15 +164,41 @@ jobs:
           bundle="$RUNNER_TEMP/android-apk-artifact/Newproject-Android.zip"
           apk="$RUNNER_TEMP/android-apk-artifact/android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$apk"
-          git -C "$GITHUB_WORKSPACE" archive --format=zip --output="$bundle" "$GITHUB_SHA"
-          BUNDLE="$bundle" APK="$apk" python3 - <<'PY'
+          WORKSPACE="$GITHUB_WORKSPACE" BUNDLE="$bundle" APK="$apk" python3 - <<'PY'
           import os
+          import subprocess
+          from pathlib import Path
           from zipfile import ZIP_DEFLATED, ZipFile
 
-          with ZipFile(os.environ["BUNDLE"], "a", ZIP_DEFLATED) as archive:
+          root = Path(os.environ["WORKSPACE"])
+          files = subprocess.check_output(
+              ["git", "-C", str(root), "ls-files", "-z"]
+          ).split(b"\0")
+          with ZipFile(os.environ["BUNDLE"], "w", ZIP_DEFLATED) as archive:
+              for name in files:
+                  if not name:
+                      continue
+                  relative = name.decode("utf-8")
+                  source = root / relative
+                  if not source.is_file():
+                      raise FileNotFoundError(f"Tracked source file is missing: {relative}")
+                  archive.write(source, relative)
               archive.write(os.environ["APK"], "android/app-debug.apk")
+
+          with ZipFile(os.environ["BUNDLE"]) as archive:
+              required = {
+                  ".gitignore",
+                  ".github/workflows/android-apk-builder.yml",
+                  "android/install.html",
+                  "android/app-debug.apk",
+              }
+              missing = required - set(archive.namelist())
+              if missing:
+                  raise RuntimeError(f"Installer ZIP is missing files: {sorted(missing)}")
+              bad_file = archive.testzip()
+              if bad_file:
+                  raise RuntimeError(f"Installer ZIP contains a corrupt file: {bad_file}")
           PY
-          unzip -t "$bundle" >/dev/null
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
