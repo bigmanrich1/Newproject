@@ -162,7 +162,7 @@ jobs:
         run: |
           set -euo pipefail
           bundle="$RUNNER_TEMP/android-apk-artifact/Newproject-Android.zip"
-          apk="$RUNNER_TEMP/android-apk-artifact/android/app/build/outputs/apk/debug/app-debug.apk"
+          apk="$RUNNER_TEMP/android-apk-artifact/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$apk"
           WORKSPACE="$GITHUB_WORKSPACE" BUNDLE="$bundle" APK="$apk" python3 - <<'PY'
           import os
