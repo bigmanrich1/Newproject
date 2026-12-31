@@ -3,6 +3,22 @@
 This directory contains an early, standalone native Android port alongside the
 desktop source in [`github.com/uviapp/uvi`](https://github.com/uviapp/uvi).
 
+## Install
+
+On your Android device, [download the latest APK](https://github.com/bigmanrich1/Newproject/releases/latest/download/app-debug.apk)
+and open the downloaded file. If Android asks, allow your browser to install
+unknown apps, then tap **Install**. Open **Uvi Mobile** when installation
+finishes.
+
+The APK is a debug-signed build. Android may show an additional confirmation
+before installing it. To update, download and install the newer APK; keep the
+existing app installed so Android can preserve its local conversations and
+settings.
+
+After opening the app, tap **Settings**, enter your provider's HTTPS URL, model,
+and API key, then save. The key is encrypted on the device and sent to the
+configured provider for chat requests.
+
 The app currently supports profile-specific text conversations, OpenAI-compatible
 chat-completions providers, API-key storage encrypted with Android Keystore,
 Android speech recognition for dictation, and optional system text-to-speech.
