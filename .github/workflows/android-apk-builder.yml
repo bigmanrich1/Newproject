@@ -165,10 +165,14 @@ jobs:
           apk="$RUNNER_TEMP/android-apk-artifact/android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$apk"
           git -C "$GITHUB_WORKSPACE" archive --format=zip --output="$bundle" "$GITHUB_SHA"
-          mkdir -p "$RUNNER_TEMP/android-bundle/android"
-          cp "$apk" "$RUNNER_TEMP/android-bundle/android/app-debug.apk"
-          cd "$RUNNER_TEMP/android-bundle"
-          zip -q "$bundle" android/app-debug.apk
+          BUNDLE="$bundle" APK="$apk" python3 - <<'PY'
+          import os
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          with ZipFile(os.environ["BUNDLE"], "a", ZIP_DEFLATED) as archive:
+              archive.write(os.environ["APK"], "android/app-debug.apk")
+          PY
+          unzip -t "$bundle" >/dev/null
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
