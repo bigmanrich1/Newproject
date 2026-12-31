@@ -157,10 +157,23 @@ jobs:
             "$apksigner" verify --verbose --print-certs "$apk"
           done < <(find "$RUNNER_TEMP/android-apk-artifact" -type f -name '*.apk' -print0)
 
+      - name: Create complete source and installer ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/android-apk-artifact/Newproject-Android.zip"
+          apk="$RUNNER_TEMP/android-apk-artifact/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          git -C "$GITHUB_WORKSPACE" archive --format=zip --output="$bundle" "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/android-bundle/android"
+          cp "$apk" "$RUNNER_TEMP/android-bundle/android/app-debug.apk"
+          cd "$RUNNER_TEMP/android-bundle"
+          zip -q "$bundle" android/app-debug.apk
+
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Android-APK
-          path: ${{ runner.temp }}/android-apk-artifact/**/*.apk
+          path: ${{ runner.temp }}/android-apk-artifact/**/*
           if-no-files-found: error
           retention-days: 14

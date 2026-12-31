@@ -47,6 +47,7 @@ public final class MainActivity extends Activity {
     private AiClient aiClient;
     private TextToSpeech textToSpeech;
     private SpeechRecognizer speechRecognizer;
+    private AppUpdater appUpdater;
     private LinearLayout conversation;
     private ScrollView scrollView;
     private EditText composer;
@@ -64,6 +65,8 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         repository = new AppRepository(this);
         aiClient = new AiClient();
+        appUpdater = new AppUpdater(this);
+        appUpdater.registerReceiver();
         activeProfile = repository.getActiveProfile();
         messages = repository.getMessages(activeProfile);
         textToSpeech = new TextToSpeech(this, status -> {
@@ -302,6 +305,9 @@ public final class MainActivity extends Activity {
         fields.addView(endpoint);
         fields.addView(model);
         fields.addView(key);
+        Button updateButton = textButton("Download and install update", false);
+        updateButton.setOnClickListener(view -> appUpdater.downloadAndInstall());
+        fields.addView(updateButton);
         Switch speakReplies = new Switch(this);
         speakReplies.setText("Speak replies aloud");
         speakReplies.setTextColor(COLOR_INK);
@@ -421,6 +427,14 @@ public final class MainActivity extends Activity {
         }
     }
 
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == AppUpdater.installPermissionRequestCode()) {
+            appUpdater.onInstallPermissionResult();
+        }
+    }
+
     private Button iconButton(String label, int icon) {
         Button button = new Button(this);
         button.setText(label);
@@ -459,6 +473,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (appUpdater != null) appUpdater.unregisterReceiver();
         if (speechRecognizer != null) speechRecognizer.destroy();
         if (textToSpeech != null) textToSpeech.shutdown();
         executor.shutdownNow();

@@ -15,6 +15,8 @@ macOS · Windows · Linux
 
 [**Download Uvi**](https://uviapp.ai/en/#download) · [User guide](https://docs.uviapp.ai/en) · [Quick start](#quick-start) · [Run from source](#install) · [Developers](#project-guide)
 
+[**Install Uvi Mobile for Android**](https://github.com/bigmanrich1/Newproject/releases/latest/download/Newproject-Android.zip)
+
 </div>
 
 Uvi is a personal AI companion you can chat with by voice or text. You can shape
